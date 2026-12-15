@@ -1,7 +1,7 @@
 <h1 align="center">Drop Bad Epochs</h1>
 
 <p align="center">
-  Drops bad epochs by index from MNE-Python epoched MEG/EEG data with Epochs.drop, taking indices from a parameter and/or a file, with before/after plots and an HTML report.
+  Drops bad epochs from MNE-Python epoched MEG/EEG data with Epochs.drop, by index (from a parameter and/or a file) and/or by annotation label, with before/after plots and an HTML report.
 </p>
 
 <p align="center">
@@ -14,9 +14,9 @@
 
 <!-- brainlife-app:begin (generated from the App manifest; edit the manifest, not this block) -->
 
-> **Drops bad epochs by index from MNE-Python epoched MEG/EEG data with Epochs.drop, taking indices from a parameter and/or a file, with before/after plots and an HTML report.**
+> **Drops bad epochs from MNE-Python epoched MEG/EEG data with Epochs.drop, by index (from a parameter and/or a file) and/or by annotation label, with before/after plots and an HTML report.**
 
-Reads an MNE epochs file, collects the indices of the epochs to remove from the `drop` parameter and from an optional file holding a single line of comma-separated indices (the `events` input), removes the union of both sets with `mne.Epochs.drop` and saves the remaining epochs together with a text summary, before/after figures, an HTML report and a `product.json`. Use it to remove epochs flagged as bad by visual inspection or by another quality-control step. Indices are 0-based positions among the epochs contained in the input file.
+Reads an MNE epochs file, collects the indices of the epochs to remove from the `drop` parameter and from an optional file holding a single line of comma-separated indices (the `events` input), adds the epochs that overlap an annotation whose label is listed in `drop_annotations` (found with `mne.Epochs.get_annotations_per_epoch`, for epochs that carry the annotations of the raw data they were cut from), removes the union with `mne.Epochs.drop` (the drop log records `USER` for index-based drops and the annotation label otherwise) and saves the remaining epochs together with a text summary, before/after figures, an HTML report and a `product.json`. Use it to remove epochs flagged as bad by visual inspection or by another quality-control step. Indices are 0-based positions among the epochs contained in the input file.
 
 | | |
 |---|---|
@@ -42,11 +42,12 @@ Reads an MNE epochs file, collects the indices of the epochs to remove from the 
 | `out_report` | `report/html` | HTML report with the original, dropped and remaining epochs (`report.html`). |
 
 <details>
-<summary><b>Parameters</b> (1)</summary>
+<summary><b>Parameters</b> (2)</summary>
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `drop` | string | none | Comma-separated indices of the epochs to drop (e.g. `1, 5, 16`). Blank: nothing is dropped from this parameter. |
+| `drop_annotations` | string | none | Comma-separated annotation labels (case-insensitive, e.g. `BAD_ptp,BAD_muscle,BAD boundary`); every epoch overlapping one of them is dropped. Blank: nothing is dropped by annotation. |
 
 </details>
 
@@ -75,7 +76,8 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
    {
        "mne": "/path/to/sub-01_task-example_epo.fif",
        "events": "/path/to/events.tsv",
-       "drop": "1, 5, 16"
+       "drop": "1, 5, 16",
+       "drop_annotations": "BAD_ptp,BAD_muscle"
    }
    ```
 
@@ -90,6 +92,7 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
 | key | type | default | description |
 |-----|------|---------|-------------|
 | `drop` | string | none | comma-separated list of 0-based epoch indices to drop (e.g. `"1, 5, 16"`); blank means nothing is dropped from this parameter |
+| `drop_annotations` | string | none | comma-separated annotation labels, compared case-insensitively (e.g. `"BAD_ptp,BAD_muscle,BAD boundary,EDGE boundary"`); every epoch overlapping one of them is dropped. Labels absent from the data are reported in `product.json`. Needs epochs that kept their annotations (e.g. created with `reject_by_annotation=false`); blank means nothing is dropped by annotation |
 
 `mne` (required) and `events` (optional) are the input keys, see Inputs above. If both `events` and `drop` are provided, the union of both sets of indices is used.
 

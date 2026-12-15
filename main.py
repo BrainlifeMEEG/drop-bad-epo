@@ -3,15 +3,18 @@ Drop bad epochs by index from epoched MEG/EEG data.
 
 This app removes specified epochs from an MNE Epochs object by their indices.
 Epoch indices to drop can be provided either from a file or as a comma-separated
-list in the configuration.
+list in the configuration. Epochs can also be dropped by annotation: every epoch
+overlapping an annotation whose label is listed in `drop_annotations` is dropped.
 
 Inputs:
     - mne: Path to MNE epochs .fif file
     - events: Optional path to file containing comma-separated epoch indices to drop
     - drop: Optional comma-separated string of epoch indices to drop
+    - drop_annotations: Optional comma-separated annotation labels; epochs
+      overlapping any of them are dropped (case-insensitive)
 
 Outputs:
-    - out_dir/epo.fif: Epochs file with specified epochs removed
+    - out_dir/meg-epo.fif: Epochs file with specified epochs removed
     - out_dir/info.txt: Summary of dropped epochs
     - out_figs/: Plots of dropped/kept epochs
     - product.json: Metadata about dropped epochs
@@ -115,8 +118,38 @@ if config.get('drop') and config['drop'] != 'None':
         print(f'Warning: Could not parse drop parameter: {e}')
         todrop2 = []
 
+# Collect epochs overlapping the requested annotation labels (indices in the
+# same, original numbering as the index-based drops above)
+todrop3 = {}          # epoch index -> label (first matching label, in list order)
+per_label = {}
+_labels_cfg = config.get('drop_annotations')
+if _labels_cfg is not None and not isinstance(_labels_cfg, str):
+    _msg = f"'drop_annotations' must be a comma-separated string of labels, got {_labels_cfg!r}"
+    print(f"ERROR: {_msg}", file=sys.stderr, flush=True)
+    add_info_to_product(product_items, _msg, 'error')
+    create_product_json(product_items)
+    sys.exit(1)
+drop_labels = [x.strip() for x in (_labels_cfg or '').split(',') if x.strip()]
+if drop_labels:
+    order = {lab.lower(): k for k, lab in enumerate(drop_labels)}
+    per_label = {lab: 0 for lab in drop_labels}
+    present = {d.lower() for d in epochs.annotations.description}
+    missing = [lab for lab in drop_labels if lab.lower() not in present]
+    if missing:
+        add_info_to_product(product_items, f'Annotation label(s) not present in the data: {missing}', 'info')
+    for idx, ann in enumerate(epochs.get_annotations_per_epoch()):
+        hits = sorted({order[d.lower()] for _, _, d in ann if d.lower() in order})
+        if hits:
+            todrop3[idx] = drop_labels[hits[0]]
+            for k in hits:
+                per_label[drop_labels[k]] += 1
+    msg = (f'{len(todrop3)} epoch(s) overlap the annotation label(s) {drop_labels}: '
+           + ', '.join(f'{lab}: {n}' for lab, n in per_label.items()))
+    print(msg)
+    add_info_to_product(product_items, msg, 'info')
+
 # Create union of all drops
-todrop = sorted(list(set(todrop1) | set(todrop2)))
+todrop = sorted(list(set(todrop1) | set(todrop2) | set(todrop3)))
 
 # plot epochs before dropping
 fig = epochs.plot_image(picks = 'data', combine='gfp', show=False)
@@ -128,7 +161,19 @@ if todrop:
     report.add_epochs(epochs=todrop_epochs, title='Dropped Epochs')
 
     print(f'Dropping {len(todrop)} epochs: {todrop}')
-    epochs.drop(todrop)
+    # drop by group so the drop log records why: 'USER' for index-based drops,
+    # the annotation label otherwise. Indices refer to the epochs before any drop.
+    by_index = sorted(set(todrop1) | set(todrop2))
+    groups = [('USER', by_index)] + [
+        (lab, sorted(i for i, l in todrop3.items() if l == lab and i not in by_index))
+        for lab in drop_labels]
+    removed = []
+    for reason, idx in groups:
+        if not idx:
+            continue
+        shifted = [i - sum(r < i for r in removed) for i in idx]
+        epochs.drop(shifted, reason=reason)
+        removed.extend(idx)
     fig = epochs.plot_image(picks = 'data', combine='gfp', show=False)
     # fig = epochs.plot(picks='data',n_epochs=40, title='Remaining epochs after dropping',
     #         events=True, butterfly=True, show=False)
@@ -160,7 +205,9 @@ report.add_html(
          f'Total epochs dropped: {len(todrop)}<br>'
          f'Remaining epochs: {len(epochs)}<br>'
          f'Dropped indices: {todrop}'
-         f'</div>'
+         + (f'<br>Epochs overlapping each annotation label: '
+            + ', '.join(f'{lab}: {n}' for lab, n in per_label.items()) if drop_labels else '')
+         + f'</div>'
 )
 
 # Save report
