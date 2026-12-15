@@ -133,10 +133,12 @@ drop_labels = [x.strip() for x in (_labels_cfg or '').split(',') if x.strip()]
 if drop_labels:
     order = {lab.lower(): k for k, lab in enumerate(drop_labels)}
     per_label = {lab: 0 for lab in drop_labels}
-    present = {d.lower() for d in epochs.annotations.description}
+    # epochs.annotations is None when the file carries no annotations
+    _ann = epochs.annotations
+    present = {d.lower() for d in _ann.description} if _ann is not None else set()
     missing = [lab for lab in drop_labels if lab.lower() not in present]
     if missing:
-        add_info_to_product(product_items, f'Annotation label(s) not present in the data: {missing}', 'info')
+        add_info_to_product(product_items, f'Annotation label(s) not present in the data: {missing}', 'warning')
     for idx, ann in enumerate(epochs.get_annotations_per_epoch()):
         hits = sorted({order[d.lower()] for _, _, d in ann if d.lower() in order})
         if hits:

@@ -57,7 +57,7 @@ Reads an MNE epochs file, collects the indices of the epochs to remove from the 
 
 ### On brainlife.io
 
-Open the App at [doi.org/10.25663/brainlife.app.798](https://doi.org/10.25663/brainlife.app.798), choose the `neuro/meeg/mne/epochs` dataset for `mne` and, optionally, the `neuro/meg/fif-override` dataset for `events`, set `drop` if wanted and press **Execute**. The remaining epochs (`out_dir`), the figures (`out_figs`), the HTML report (`out_report`) and `product.json` are saved to your project.
+Open the App at [doi.org/10.25663/brainlife.app.798](https://doi.org/10.25663/brainlife.app.798), choose the `neuro/meeg/mne/epochs` dataset for `mne` and, optionally, the `neuro/meg/fif-override` dataset for `events`, set `drop` and/or `drop_annotations` if wanted and press **Execute**. The remaining epochs (`out_dir`), the figures (`out_figs`), the HTML report (`out_report`) and `product.json` are saved to your project.
 
 ### Locally
 
@@ -92,9 +92,9 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
 | key | type | default | description |
 |-----|------|---------|-------------|
 | `drop` | string | none | comma-separated list of 0-based epoch indices to drop (e.g. `"1, 5, 16"`); blank means nothing is dropped from this parameter |
-| `drop_annotations` | string | none | comma-separated annotation labels, compared case-insensitively (e.g. `"BAD_ptp,BAD_muscle,BAD boundary,EDGE boundary"`); every epoch overlapping one of them is dropped. Labels absent from the data are reported in `product.json`. Needs epochs that kept their annotations (e.g. created with `reject_by_annotation=false`); blank means nothing is dropped by annotation |
+| `drop_annotations` | string | none | comma-separated annotation labels, compared case-insensitively (e.g. `"BAD_ptp,BAD_muscle,BAD boundary,EDGE boundary"`); every epoch overlapping one of them is dropped. Labels absent from the data are reported in `product.json`. Only useful for epochs created with `reject_by_annotation=false`, since otherwise the overlapping epochs were already dropped at epoching; blank means nothing is dropped by annotation |
 
-`mne` (required) and `events` (optional) are the input keys, see Inputs above. If both `events` and `drop` are provided, the union of both sets of indices is used.
+`mne` (required) and `events` (optional) are the input keys, see Inputs above. The epochs dropped are the union of the indices from `events` and `drop` and of the epochs overlapping a `drop_annotations` label.
 
 ## Local Testing
 
@@ -114,6 +114,7 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
 - **Data format**: MNE `.fif` format (compatible with all downstream Brainlife.io apps)
 - **Epoch dropping**: Uses MNE's [`Epochs.drop()`](https://mne.tools/stable/generated/mne.Epochs.html#mne.Epochs.drop) method for reliable epoch removal
 - **Index handling**: Supports comma-separated indices or file-based index lists
+- **Annotation handling**: `drop_annotations` uses `Epochs.get_annotations_per_epoch()`; the drop log records `USER` for index-based drops and the matching label otherwise
 - **Metadata**: `product.json` records epochs already dropped in the input file, the number of indices read from each source, the epochs dropped, and the before/after figures
 
 ## Limitations
