@@ -213,7 +213,7 @@ report.add_html(
 )
 
 # Save report
-report.save(os.path.join('out_report', 'report.html'), overwrite=True, verbose=False)
+report.save(os.path.join('out_report', 'report.html'), overwrite=True, verbose=False, open_browser=False)
 
 # == CREATE PRODUCT.JSON ==
 add_info_to_product(product_items,f'Total epochs dropped: {len(todrop)}', 'success')
