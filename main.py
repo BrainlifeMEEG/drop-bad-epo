@@ -44,6 +44,7 @@ from brainlife_utils import (
     create_product_json,
     add_info_to_product,
     add_image_to_product,
+    exit_with_error,
     require_config_keys
 )
 
@@ -77,46 +78,60 @@ if already_bad:
 
 
 # == COLLECT INDICES TO DROP ==
+# A list of epochs to drop that cannot be read is a fatal error: carrying on
+# would silently keep epochs the user asked to remove.
+n_epochs = len(epochs)
+
+
+def parse_indices(text, source):
+    """Comma-separated epoch indices -> list of int, or fail the app."""
+    tokens = [x.strip() for x in str(text).split(',') if x.strip()]
+    try:
+        indices = [int(x) for x in tokens]
+    except ValueError:
+        exit_with_error(product_items,
+                        f"{source} must be comma-separated epoch indices (integers), got {text!r}.")
+    out_of_range = [i for i in indices if not 0 <= i < n_epochs]
+    if out_of_range:
+        exit_with_error(product_items,
+                        f"{source}: epoch indices {out_of_range} are out of range "
+                        f"(the input has {n_epochs} epochs, indices 0 to {n_epochs - 1}).")
+    return indices
+
+
+def plot_selected(indices, filename):
+    """Figure of the epochs about to be dropped; a failure here is only a warning."""
+    try:
+        fig = epochs[indices].plot_image(picks='data', combine='gfp', show=False)
+        fig[0].savefig(os.path.join('out_figs', filename))
+        plt.close(fig[0])
+    except Exception as e:
+        add_info_to_product(product_items, f'Could not plot the epochs to drop ({filename}): {e}', 'warning')
+
+
 todrop1 = []
 
 # Read indices from file if provided
 if config.get('events') and config['events'] != 'None':
     try:
         with open(config['events']) as f:
-            todrop1 = f.read()
-        # Turn todrop1 into a list of strings and remove leading/trailing whitespace
-        todrop1 = todrop1.split(',')
-        # Remove leading and trailing whitespace or commas in the list
-        todrop1 = [re.sub(r'^\s*|\s*$', '', x) for x in todrop1]
-        # Remove empty strings
-        todrop1 = list(filter(None, todrop1))
-        # Convert to integers
-        todrop1 = [int(x) for x in todrop1]
-        print(f'Read {len(todrop1)} epoch indices from file: {config["events"]}')
-        add_info_to_product(product_items,f'Read {len(todrop1)} epoch indices from file: {config["events"]}', 'info')
-        todrop_epochs = epochs[todrop1]
-        fig = todrop_epochs.plot_image(picks = 'data', combine='gfp', show=False)
-        fig[0].savefig(os.path.join('out_figs', 'epochs_dropped_from_file.png'))
-        plt.close(fig[0])
-    except Exception as e:
-        print(f'Warning: Could not read events file: {e}')
-        todrop1 = []
+            events_text = f.read()
+    except OSError as e:
+        exit_with_error(product_items, f"Could not read the 'events' file {config['events']!r}: {e}")
+    todrop1 = parse_indices(events_text, f"The 'events' file {config['events']!r}")
+    print(f'Read {len(todrop1)} epoch indices from file: {config["events"]}')
+    add_info_to_product(product_items, f'Read {len(todrop1)} epoch indices from file: {config["events"]}', 'info')
+    if todrop1:
+        plot_selected(todrop1, 'epochs_dropped_from_file.png')
 
 # Parse drop parameter if provided
 todrop2 = []
 if config.get('drop') and config['drop'] != 'None':
-    try:
-        todrop2 = config['drop'].split(',')
-        todrop2 = [int(x.strip()) for x in todrop2 if x.strip()]
-        print(f'Read {len(todrop2)} epoch indices from config: {todrop2}')
-        add_info_to_product(product_items,f'Read {len(todrop2)} epoch indices from user input: {todrop2}', 'info')
-        todrop_epochs = epochs[todrop2]
-        fig = todrop_epochs.plot_image(picks = 'data', combine='gfp', show=False)
-        fig[0].savefig(os.path.join('out_figs', 'epochs_dropped_from_config.png'))
-        plt.close(fig[0])
-    except Exception as e:
-        print(f'Warning: Could not parse drop parameter: {e}')
-        todrop2 = []
+    todrop2 = parse_indices(config['drop'], "'drop'")
+    print(f'Read {len(todrop2)} epoch indices from config: {todrop2}')
+    add_info_to_product(product_items, f'Read {len(todrop2)} epoch indices from user input: {todrop2}', 'info')
+    if todrop2:
+        plot_selected(todrop2, 'epochs_dropped_from_config.png')
 
 # Collect epochs overlapping the requested annotation labels (indices in the
 # same, original numbering as the index-based drops above)
@@ -124,11 +139,8 @@ todrop3 = {}          # epoch index -> label (first matching label, in list orde
 per_label = {}
 _labels_cfg = config.get('drop_annotations')
 if _labels_cfg is not None and not isinstance(_labels_cfg, str):
-    _msg = f"'drop_annotations' must be a comma-separated string of labels, got {_labels_cfg!r}"
-    print(f"ERROR: {_msg}", file=sys.stderr, flush=True)
-    add_info_to_product(product_items, _msg, 'error')
-    create_product_json(product_items)
-    sys.exit(1)
+    exit_with_error(product_items,
+                    f"'drop_annotations' must be a comma-separated string of labels, got {_labels_cfg!r}")
 drop_labels = [x.strip() for x in (_labels_cfg or '').split(',') if x.strip()]
 if drop_labels:
     order = {lab.lower(): k for k, lab in enumerate(drop_labels)}
